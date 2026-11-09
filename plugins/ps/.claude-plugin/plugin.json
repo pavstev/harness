@@ -1,0 +1,39 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "ps",
+  "version": "0.4.2",
+  "description": "Skills, agents, rules (presets), the guard hooks and the status line.",
+  "author": {
+    "name": "pavstev"
+  },
+  "homepage": "https://github.com/pavstev/tackroom",
+  "repository": "https://github.com/pavstev/tackroom",
+  "license": "MIT",
+  "userConfig": {
+    "presets": {
+      "type": "string",
+      "title": "Presets",
+      "description": "Which presets are on: all, none, or names split by spaces, for example: workflow clock plain-writing. Empty: the PRESETS value of dots settings when there is one, else every preset but ship-to-main (the owner profile gets all)."
+    },
+    "timezone": {
+      "type": "string",
+      "title": "Time zone",
+      "description": "An IANA name, for example Europe/Berlin. Empty: the dots settings value when there is one, else the system zone."
+    },
+    "ship_owners": {
+      "type": "string",
+      "title": "Ship-to-main owners",
+      "description": "GitHub owners whose repos the ship-to-main preset may push to main, split by spaces. Empty: the dots settings value, else the built-in default."
+    },
+    "guard_off": {
+      "type": "string",
+      "title": "Guard checks off",
+      "description": "Guard check ids to turn off, for example: G10 G13. Empty: the dots settings value, else the built-in default."
+    },
+    "guard_shadow": {
+      "type": "string",
+      "title": "Guard checks in shadow mode",
+      "description": "Guard check ids that only log what they would block. Empty: the dots settings value, else the built-in default."
+    }
+  }
+}

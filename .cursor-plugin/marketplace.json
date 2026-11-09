@@ -1,0 +1,12 @@
+{
+  "name": "tackroom",
+  "description": "The ps harness for Cursor: skills, agents, rules and guard hooks.",
+  "owner": { "name": "pavstev" },
+  "plugins": [
+    {
+      "name": "ps",
+      "source": "./plugins/ps",
+      "description": "Skills, agents, rules (presets) and the guard hooks."
+    }
+  ]
+}

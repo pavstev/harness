@@ -1,0 +1,44 @@
+#!/bin/sh
+# ============================================================================
+#  rust-bin [--hook] <name> [args...]: run one agent-config binary.
+#
+#  It never builds and never downloads: a hook or a skill call must not wait.
+#  `ensure` (SessionStart) puts the release binaries and a copy of this file in
+#  the plugin data folder, so skills and the status line use one stable path:
+#
+#    ~/.claude/plugins/data/ps-tackroom/bin/rust-bin <name> [args...]
+#
+#  Where it looks, first match wins:
+#    1. $TACKROOM_BIN_DIR                         (an override, for tests)
+#    2. the folder of this file, when it holds the binary (the data-folder copy)
+#    3. $CLAUDE_PLUGIN_DATA/bin, else ~/.claude/plugins/data/ps-tackroom/bin
+#    4. <repo>/crates/agent-config/target/release  (a checkout, for development)
+#
+#  With no binary, a hook (--hook) exits 0 silent; a skill call says what to do
+#  and exits 127. Plain POSIX sh: no subshell, no other program.
+# ============================================================================
+set -u
+
+hook=0
+if [ "${1:-}" = "--hook" ]; then hook=1; shift; fi
+name="${1:-}"
+if [ -z "$name" ]; then echo "usage: rust-bin [--hook] <name> [args...]" >&2; exit 2; fi
+shift
+
+case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+
+# Windows builds end in .exe; try both names, so no shell variable decides the OS.
+for dir in \
+  "${TACKROOM_BIN_DIR:-}" \
+  "$HERE" \
+  "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-tackroom}/bin" \
+  "$HERE/../../../crates/agent-config/target/release"; do
+  [ -n "$dir" ] || continue
+  for exe in "$name" "$name.exe"; do
+    if [ -x "$dir/$exe" ] && [ ! -d "$dir/$exe" ]; then exec "$dir/$exe" "$@"; fi
+  done
+done
+
+[ "$hook" = 1 ] && exit 0 # a hook fails open
+echo "rust-bin: no '$name' binary yet. Start a new Claude Code session so the ps plugin fetches it, or run: cargo build --release in crates/agent-config" >&2
+exit 127

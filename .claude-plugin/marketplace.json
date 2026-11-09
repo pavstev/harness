@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "tackroom",
+  "description": "The ps harness: skills, agents, rules, guard hooks and a status line for Claude Code, Cursor and Opencode.",
+  "owner": { "name": "pavstev" },
+  "plugins": [
+    {
+      "name": "ps",
+      "source": "./plugins/ps",
+      "description": "Skills, agents, rules (presets), the guard hooks and the status line."
+    }
+  ]
+}

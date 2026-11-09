@@ -1,0 +1,9 @@
+target/
+.superlite/
+.os-check/
+.DS_Store
+*.log
+__pycache__/
+.claude/worktrees/
+.agents/
+plugins/ps/evals/results/

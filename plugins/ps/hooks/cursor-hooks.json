@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeSubmitPrompt": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor prompt",
+        "timeout": 10
+      }
+    ],
+    "subagentStart": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor subagent",
+        "timeout": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor subagent",
+        "timeout": 10,
+        "matcher": "^(Task|Subagent|mcp_task)$"
+      },
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor tool",
+        "timeout": 10,
+        "matcher": "^(Shell|Read|Grep)$"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor tool",
+        "timeout": 10
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor tool",
+        "timeout": 10
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor tool",
+        "timeout": 10
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor compact",
+        "timeout": 10
+      }
+    ],
+    "afterAgentResponse": [
+      {
+        "command": "sh \"${CURSOR_PLUGIN_ROOT}/bin/rust-bin\" --hook guard_cursor response",
+        "timeout": 10
+      }
+    ]
+  }
+}

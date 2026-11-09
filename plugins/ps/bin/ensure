@@ -1,0 +1,109 @@
+#!/bin/sh
+# ============================================================================
+#  ensure: SessionStart hook. Makes sure the agent-config binaries that match
+#  this plugin version sit in the plugin data folder:
+#
+#    $CLAUDE_PLUGIN_DATA/bin/            the binaries and a copy of rust-bin
+#    $CLAUDE_PLUGIN_DATA/bin/.version    the plugin version they belong to
+#
+#  When the version differs, it downloads agent-config-<target>.tar.gz and
+#  SHA256SUMS from the GitHub release v<version>, checks the sum and swaps the
+#  folder in. The download runs in the background, so the session never waits;
+#  hooks fail open until the binaries are there. It never fails a session:
+#  every path exits 0.
+#
+#  Each start it also saves the plugin settings (the CLAUDE_PLUGIN_OPTION_*
+#  values) and the plugin folder to $CLAUDE_PLUGIN_DATA/config, for the status
+#  line and skill calls, which do not get them, and runs `agent-config presets
+#  sync` to copy the rules into ~/.claude/rules.
+#
+#  Skip the download with TACKROOM_BIN_DIR (your own binaries) or
+#  TACKROOM_NO_FETCH=1.
+# ============================================================================
+set -u
+
+ROOT="${CLAUDE_PLUGIN_ROOT:-}"
+DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-tackroom}"
+REPO="${TACKROOM_REPO:-pavstev/tackroom}"
+[ -n "$ROOT" ] || exit 0
+
+BIN="$DATA/bin"
+mkdir -p "$BIN" 2>/dev/null || exit 0
+# The launcher copy is cheap: refresh it every time, so skills use the latest one.
+cp "$ROOT/bin/rust-bin" "$BIN/rust-bin" 2>/dev/null && chmod +x "$BIN/rust-bin" 2>/dev/null
+
+# The old launcher path ~/.claude/hooks/rust-bin stays valid (rules, guard tips and other
+# repos name it): a link to the bin folder, made only when nothing is there.
+[ -e "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks" ] || ln -s "$BIN" "$HOME/.claude/hooks" 2>/dev/null
+
+# A link to this plugin version, by a path that stays the same across versions,
+# for the skill links of Cursor and Opencode. Git Bash without symlink rights
+# copies instead of linking: drop such a copy first, or ln would nest into it.
+[ -L "$DATA/plugin" ] || rm -rf "$DATA/plugin" 2>/dev/null
+ln -sfn "$ROOT" "$DATA/plugin" 2>/dev/null
+
+# The settings, one KEY=value line each, swapped in whole.
+{
+  printf 'PLUGIN_ROOT=%s\n' "$ROOT"
+  env | sed -n 's/^CLAUDE_PLUGIN_OPTION_\([A-Za-z0-9_]*\)=/\1=/p'
+} > "$DATA/config.tmp" 2>/dev/null && mv "$DATA/config.tmp" "$DATA/config" 2>/dev/null
+
+sync_rules() {
+  sh "$ROOT/bin/rust-bin" --hook agent-config presets sync >/dev/null 2>&1
+}
+sync_rules
+
+[ -n "${TACKROOM_BIN_DIR:-}" ] && exit 0
+[ "${TACKROOM_NO_FETCH:-}" = 1 ] && exit 0
+
+version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
+[ -n "$version" ] || exit 0
+[ "$(cat "$BIN/.version" 2>/dev/null)" = "$version" ] && exit 0
+
+case "$(uname -s 2>/dev/null)" in
+  Darwin) os=apple-darwin ;;
+  Linux) os=unknown-linux-musl ;;
+  MINGW* | MSYS* | CYGWIN* | Windows_NT) os=pc-windows-msvc ;;
+  *) exit 0 ;;
+esac
+case "$(uname -m 2>/dev/null)" in
+  arm64 | aarch64) arch=aarch64 ;;
+  x86_64 | amd64) arch=x86_64 ;;
+  *) exit 0 ;;
+esac
+target="$arch-$os"
+
+fetch() {
+  lock="$DATA/.fetch.lock"
+  tmp=""
+  # A lock older than 10 minutes is left from a fetch that was killed: take it over.
+  [ -n "$(find "$lock" -maxdepth 0 -mmin +10 2>/dev/null)" ] && rm -rf "$lock"
+  mkdir "$lock" 2>/dev/null || return 0 # another session is fetching
+  trap 'rm -rf "$lock" ${tmp:+"$tmp"}' EXIT
+  tmp=$(mktemp -d "$DATA/.fetch.XXXXXX") || return 0
+  base="https://github.com/$REPO/releases/download/v$version"
+  asset="agent-config-$target.tar.gz"
+  # A public repo downloads with curl; a private one needs the GitHub CLI login.
+  if ! { curl -fsSL --retry 2 -o "$tmp/$asset" "$base/$asset" &&
+    curl -fsSL --retry 2 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS"; }; then
+    command -v gh >/dev/null 2>&1 || return 0
+    rm -f "$tmp/$asset" "$tmp/SHA256SUMS"
+    gh release download "v$version" -R "$REPO" -p "$asset" -p SHA256SUMS -D "$tmp" || return 0
+  fi
+  want=$(grep " $asset\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)
+  if command -v sha256sum >/dev/null 2>&1; then
+    got=$(sha256sum "$tmp/$asset" | cut -d' ' -f1)
+  else
+    got=$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)
+  fi
+  [ -n "$want" ] && [ "$want" = "$got" ] || return 0
+  tar -xzf "$tmp/$asset" -C "$tmp" || return 0
+  [ -d "$tmp/bin" ] || return 0
+  cp "$ROOT/bin/rust-bin" "$tmp/bin/rust-bin" && chmod +x "$tmp/bin/"*
+  printf '%s\n' "$version" > "$tmp/bin/.version"
+  rm -rf "$BIN.old" && mv "$BIN" "$BIN.old" && mv "$tmp/bin" "$BIN" && rm -rf "$BIN.old"
+  sync_rules
+}
+
+( fetch ) >/dev/null 2>&1 &
+exit 0
