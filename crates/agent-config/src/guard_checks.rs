@@ -3103,6 +3103,250 @@ pub fn g17_attribution(cmd: &str, cwd: &Path) -> Verdict {
     ))
 }
 
+// --- G21 git safety, G22 long sleep ----------------------------------------------------
+
+/// The verb of a git call and the words after it: global options (`-C dir`, `-c k=v`) are skipped.
+fn git_verb(args: &[String]) -> Option<(&str, &[String])> {
+    let mut i = 0;
+    while let Some(a) = args.get(i) {
+        match a.as_str() {
+            "-C" | "-c" | "--git-dir" | "--work-tree" | "--namespace" | "--config-env"
+            | "--super-prefix" => i += 2,
+            a if a.starts_with('-') => i += 1,
+            verb => return Some((verb, &args[i + 1..])),
+        }
+    }
+    None
+}
+
+/// The options of one git verb that carry a value. A letter in `next` takes the rest of its word or
+/// the next word; a letter in `attached` takes only the rest of its word (`-uno`, `-Skey`).
+struct GitOpts {
+    next: &'static str,
+    attached: &'static str,
+    long: &'static [&'static str],
+}
+
+/// The value options of the verbs that run hooks (`--no-verify` works on them). None for any other.
+fn hook_verb_opts(verb: &str) -> Option<GitOpts> {
+    const PICK: &[&str] = &["--strategy", "--strategy-option"];
+    let (next, attached, long): (_, _, &'static [&'static str]) = match verb {
+        "commit" => (
+            "mFCct",
+            "uS",
+            &[
+                "--message",
+                "--file",
+                "--author",
+                "--date",
+                "--template",
+                "--trailer",
+            ],
+        ),
+        "push" => (
+            "o",
+            "",
+            &["--push-option", "--repo", "--receive-pack", "--exec"],
+        ),
+        "merge" => (
+            "mFsX",
+            "S",
+            &["--message", "--file", "--strategy", "--strategy-option"],
+        ),
+        "rebase" => (
+            "sXx",
+            "SC",
+            &["--strategy", "--strategy-option", "--exec", "--onto"],
+        ),
+        "am" => ("", "SCp", &[]),
+        "pull" => ("sXo", "Sr", PICK),
+        _ => return None,
+    };
+    Some(GitOpts {
+        next,
+        attached,
+        long,
+    })
+}
+
+/// The flags of a git call, one letter or one long name each, without their values; and the plain
+/// words.
+fn git_flags(rest: &[String], opts: &GitOpts) -> (Vec<String>, Vec<String>) {
+    let (mut flags, mut words, mut i) = (Vec::new(), Vec::new(), 0);
+    while let Some(a) = rest.get(i) {
+        i += 1;
+        if a == "--" {
+            words.extend_from_slice(&rest[i..]);
+            break;
+        }
+        if a.starts_with("--") {
+            i += usize::from(opts.long.contains(&a.as_str()));
+            flags.push(a.clone());
+        } else if a.len() > 1 && a.starts_with('-') {
+            let letters = &a[1..];
+            for (k, c) in letters.char_indices() {
+                flags.push(format!("-{c}"));
+                if opts.attached.contains(c) {
+                    break;
+                }
+                if opts.next.contains(c) {
+                    // the value is the rest of this word, else the next word
+                    i += usize::from(k + c.len_utf8() == letters.len());
+                    break;
+                }
+            }
+        } else {
+            words.push(a.clone());
+        }
+    }
+    (flags, words)
+}
+
+/// A command line without here-documents and without comments (`#` at the start of a word, outside
+/// quotes): an odd quote in a comment must not hide the command before it.
+fn without_comments(cmd: &str) -> String {
+    let text = strip_heredocs_marked(cmd).0;
+    let mut out = String::with_capacity(text.len());
+    let (mut quote, mut prev) = (None::<char>, '\n');
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if quote.is_none() && c == '#' && (prev.is_whitespace() || ";&|()".contains(prev)) {
+            while chars.peek().is_some_and(|n| *n != '\n') {
+                chars.next();
+            }
+            continue;
+        }
+        out.push(c);
+        prev = c;
+        if c == '\\' && quote != Some('\'') {
+            if let Some(n) = chars.next() {
+                out.push(n);
+                prev = 'x'; // an escaped character starts no comment
+            }
+        } else if quote == Some(c) {
+            quote = None;
+        } else if quote.is_none() && matches!(c, '\'' | '"') {
+            quote = Some(c);
+        }
+    }
+    out
+}
+
+/// A command line without the lists that a single `&` sends to the background, subshells too:
+/// `sleep 60 &` and `(sleep 60; kill $P) &` hold nobody up.
+fn without_background(cmd: &str) -> String {
+    let cs: Vec<char> = cmd.chars().collect();
+    let mut keep = vec![true; cs.len()];
+    let (mut quote, mut start, mut open) = (None::<char>, 0usize, Vec::new());
+    let mut i = 0;
+    while i < cs.len() {
+        let c = cs[i];
+        let near = |k: usize| cs.get(k).copied().unwrap_or(' ');
+        if let Some(q) = quote {
+            if c == '\\' && q == '"' {
+                i += 1;
+            } else if c == q {
+                quote = None;
+            }
+        } else {
+            match c {
+                '\\' => i += 1,
+                '\'' | '"' => quote = Some(c),
+                ';' | '\n' => start = i + 1,
+                '(' => {
+                    open.push(start);
+                    start = i + 1;
+                }
+                ')' => start = open.pop().unwrap_or(0),
+                '&' if near(i + 1) == '&' => i += 1,
+                // `2>&1`, `<&3` and `&>file` are redirections
+                '&' if near(i + 1) == '>' || (i > 0 && matches!(cs[i - 1], '>' | '<')) => {}
+                '&' => {
+                    keep[start..i].fill(false);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        i += 1;
+    }
+    cs.iter()
+        .zip(keep)
+        .filter_map(|(c, k)| k.then_some(*c))
+        .collect()
+}
+
+/// G21: deny a git call that skips the hooks (`--no-verify`, `commit -n`) and a push that overwrites
+/// the remote without a check (`--force`, `-f`, `+ref`). `--force-with-lease` passes.
+pub fn g21_git_safety(cmd: &str) -> Verdict {
+    for c in walk(&without_comments(cmd), None, 0) {
+        if !matches!(basename(&c.toks[0]), "git" | "git.exe") {
+            continue;
+        }
+        let Some((verb, rest)) = git_verb(&c.toks[1..]) else {
+            continue;
+        };
+        let Some(opts) = hook_verb_opts(verb) else {
+            continue;
+        };
+        let (flags, words) = git_flags(rest, &opts);
+        // git takes a shortened long name too: `--no-verif`
+        let skips =
+            |f: &String| f.len() >= "--no-veri".len() && "--no-verify".starts_with(f.as_str());
+        let has = |f: &str| flags.iter().any(|x| x == f);
+        if flags.iter().any(skips) || (verb == "commit" && has("-n")) {
+            return Verdict::Deny(
+                "G21: do not skip the git hooks. Read what the hook reports, fix it and run the command again. If the hook itself is broken, tell the user and give them the command."
+                    .into(),
+            );
+        }
+        if verb == "push"
+            && (has("--force") || has("-f") || words.iter().any(|w| w.starts_with('+')))
+        {
+            return Verdict::Deny(
+                "G21: this push can overwrite commits of others. Run `git fetch`, look at the remote, then use `git push --force-with-lease` on your own branch."
+                    .into(),
+            );
+        }
+    }
+    Verdict::Allow
+}
+
+/// The shortest foreground sleep that G22 stops, in seconds.
+const G22_MIN_SECS: f64 = 30.0;
+
+/// The seconds one `sleep` word asks for: `90`, `1.5m`, `2h`. None for a variable.
+fn sleep_secs(word: &str) -> Option<f64> {
+    let (num, unit) = match word.char_indices().last()? {
+        (i, 's') => (&word[..i], 1.0),
+        (i, 'm') => (&word[..i], 60.0),
+        (i, 'h') => (&word[..i], 3600.0),
+        (i, 'd') => (&word[..i], 86400.0),
+        _ => (word, 1.0),
+    };
+    num.parse::<f64>().ok().map(|n| n * unit)
+}
+
+/// G22: deny a `sleep` of 30 seconds or more in a foreground Bash call.
+pub fn g22_long_sleep(cmd: &str) -> Verdict {
+    let text = without_background(&without_comments(cmd));
+    let long = walk(&text, None, 0).iter().any(|c| {
+        basename(&c.toks[0]) == "sleep"
+            && c.toks[1..]
+                .iter()
+                .filter_map(|w| sleep_secs(w))
+                .sum::<f64>()
+                >= G22_MIN_SECS
+    });
+    if !long {
+        return Verdict::Allow;
+    }
+    Verdict::Deny(
+        "G22: a long sleep holds the session. A background command or helper reports when it ends, so you need no wait. To wait for something else, use Monitor with an until-loop, or run this call with run_in_background."
+            .into(),
+    )
+}
+
 // --- private words, shadow mode ------------------------------------------------------
 
 /// A child that ended in time: whether it exited with success, and what it wrote to stdout.
@@ -3447,6 +3691,7 @@ checks! {
     G18 => ("G18", "workflow"),
     G19 => ("G19", "workflow"),
     G20 => ("G20", "workflow"),
+    G22 => ("G22", "workflow"),
     G8 => ("G8", "core"),
     G9 => ("G9", "models"),
     Router => ("ROUTER", "models"),
@@ -3456,6 +3701,7 @@ checks! {
     G14 => ("G14", "core"),
     G15 => ("G15", "core"),
     G16 => ("G16", "core"),
+    G21 => ("G21", "core"),
 }
 
 impl Check {

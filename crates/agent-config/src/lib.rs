@@ -18,7 +18,7 @@ use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The marker of a file this crate wrote. A file without it is the user's and is never touched.
-const MARK: &str = "generated-by: tackroom";
+const MARK: &str = "generated-by: ps-harness";
 /// The markers that older files carry: from before the split from dotfiles, and from the time
 /// this repo was called agent-kit. They count as ours too.
 const OLD_MARK: &str = "generated-by: dotfiles";
@@ -32,9 +32,9 @@ const USER_RULES_MARK: &str = ".config/dotfiles/cursor-user-rules.sha256";
 /// The settings Claude Code runs with.
 const LIVE_REL: &str = ".claude/settings.json";
 /// The launcher in the plugin data folder: its path stays the same across plugin versions.
-pub const LAUNCHER: &str = "~/.claude/plugins/data/ps-tackroom/bin/rust-bin";
+pub const LAUNCHER: &str = "~/.claude/plugins/data/ps-harness/bin/rust-bin";
 /// The Cursor CLI status line command: the `statusline` bin through `LAUNCHER`.
-const STATUSLINE_CMD: &str = "sh ~/.claude/plugins/data/ps-tackroom/bin/rust-bin statusline";
+const STATUSLINE_CMD: &str = "sh ~/.claude/plugins/data/ps-harness/bin/rust-bin statusline";
 
 /// True when the text carries our marker (new or old).
 fn has_mark(text: &str) -> bool {
@@ -116,15 +116,15 @@ pub fn tilde(p: &Path) -> String {
     s
 }
 
-/// The tackroom checkout named by `TACKROOM_DIR` (tests and development).
+/// The harness checkout named by `PS_HARNESS_DIR` (tests and development).
 fn repo_override() -> Option<PathBuf> {
-    env::var("TACKROOM_DIR")
+    env::var("PS_HARNESS_DIR")
         .ok()
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
 }
 
-/// The tackroom checkout: `TACKROOM_DIR`, else the nearest folder at or above the working folder
+/// The harness checkout: `PS_HARNESS_DIR`, else the nearest folder at or above the working folder
 /// that holds the ps plugin (`plugins/ps/.claude-plugin/plugin.json`).
 fn find_repo() -> Option<PathBuf> {
     if let Some(r) = repo_override() {
@@ -146,7 +146,7 @@ fn is_plugin_dir(dir: &Path) -> bool {
     dir.join(".claude-plugin").join("plugin.json").is_file()
 }
 
-/// The ps plugin folder, the source of all generated config. First match wins: `TACKROOM_DIR`,
+/// The ps plugin folder, the source of all generated config. First match wins: `PS_HARNESS_DIR`,
 /// then `CLAUDE_PLUGIN_ROOT` (set for plugin hooks), then a checkout around the working folder,
 /// then `PLUGIN_ROOT` in the plugin data `config` file (which `ensure` writes, for the status line
 /// and skill calls).
@@ -173,7 +173,7 @@ pub fn claude_dir() -> PathBuf {
     PathBuf::from(".").join("plugins").join("ps")
 }
 
-/// The ps plugin data folder: `CLAUDE_PLUGIN_DATA`, else `~/.claude/plugins/data/ps-tackroom`.
+/// The ps plugin data folder: `CLAUDE_PLUGIN_DATA`, else `~/.claude/plugins/data/ps-harness`.
 pub fn plugin_data_dir(home: &Path) -> PathBuf {
     match env::var("CLAUDE_PLUGIN_DATA") {
         Ok(v) if !v.is_empty() => PathBuf::from(v),
@@ -181,7 +181,7 @@ pub fn plugin_data_dir(home: &Path) -> PathBuf {
             .join(".claude")
             .join("plugins")
             .join("data")
-            .join("ps-tackroom"),
+            .join("ps-harness"),
     }
 }
 /// The `cursor/` folder of the plugin (Cursor-only sources such as `mcp.json`).
@@ -1331,12 +1331,13 @@ pub fn cursor_cli_config(home: &Path) -> Result<(), ConfigError> {
     // statusLine: the Rust `statusline` bin, through the plugin data launcher (`LAUNCHER`)
     let launcher = plugin_data_dir(home).join("bin").join("rust-bin");
     // Older runs wrote `~/.claude/statusline.sh` (gone), then ran the old `~/.claude/hooks`
-    // launcher: replace those, keep any other command.
+    // launcher or the data folder of the old plugin name: replace those, keep any other command.
     let old_statusline = doc.get("statusLine").is_some_and(|s| {
         s.get("command").and_then(Value::as_str).is_some_and(|c| {
             c.contains("statusline.sh")
                 || c == "bash ~/.claude/hooks/rust-bin statusline"
                 || c == "sh ~/.claude/hooks/rust-bin statusline"
+                || c == "sh ~/.claude/plugins/data/ps-agent-kit/bin/rust-bin statusline"
         })
     });
     if (!doc.contains_key("statusLine") || old_statusline) && launcher.exists() {
@@ -2130,7 +2131,7 @@ pub fn dump(obj: &Value) -> String {
         ports writes the Cursor plugin files in the checkout."
 )]
 pub struct Cli {
-    /// Use this tackroom checkout (sets `TACKROOM_DIR`) instead of the installed plugin.
+    /// Use this harness checkout (sets `PS_HARNESS_DIR`) instead of the installed plugin.
     #[arg(long, global = true)]
     pub repo: Option<PathBuf>,
     /// The command to run.
@@ -2209,7 +2210,7 @@ pub fn run() -> i32 {
 fn run_cli(cli: Cli) -> i32 {
     if let Some(r) = cli.repo {
         unsafe {
-            env::set_var("TACKROOM_DIR", r);
+            env::set_var("PS_HARNESS_DIR", r);
         }
     }
     let (rc, label) = match cli.cmd {

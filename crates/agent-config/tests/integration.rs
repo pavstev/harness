@@ -23,7 +23,7 @@ fn cursor_smoke() {
     let out = Command::new(env!("CARGO_BIN_EXE_agent-config"))
         .args(["cursor", "--profile", "shared"])
         .env("HOME", &home)
-        .env("TACKROOM_DIR", &repo)
+        .env("PS_HARNESS_DIR", &repo)
         .env("NO_COLOR", "1")
         .output()
         .unwrap();
@@ -50,7 +50,7 @@ fn opencode_smoke() {
     let out = Command::new(env!("CARGO_BIN_EXE_agent-config"))
         .args(["opencode", "--profile", "shared"])
         .env("HOME", &home)
-        .env("TACKROOM_DIR", &repo)
+        .env("PS_HARNESS_DIR", &repo)
         .env("NO_COLOR", "1")
         .output()
         .unwrap();
@@ -72,7 +72,7 @@ fn user_rules_print() {
     let out = Command::new(env!("CARGO_BIN_EXE_agent-config"))
         .args(["user-rules", "--profile", "shared"])
         .env("HOME", &home)
-        .env("TACKROOM_DIR", &repo)
+        .env("PS_HARNESS_DIR", &repo)
         .env("NO_COLOR", "1")
         .output()
         .unwrap();

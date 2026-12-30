@@ -14,7 +14,7 @@ You find past Claude Code sessions. You change nothing.
 ## Steps
 
 1. Pick 2 to 4 key words from the question (names, tools, hosts; not filler). Run one search:
-   `~/.claude/plugins/data/ps-tackroom/bin/rust-bin sessions find WORD1 WORD2`.
+   `~/.claude/plugins/data/ps-harness/bin/rust-bin sessions find WORD1 WORD2`.
    Narrow with `--project NAME` (the short name in the hit line), `--since YYYY-MM-DD` or `--limit N`.
 2. Read the hit lines. Each is `date  source  project  session-id  title`, with a snippet under it.
    If there are no hits, retry once with fewer or other words. Then stop.

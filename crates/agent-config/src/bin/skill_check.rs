@@ -499,7 +499,7 @@ fn main() -> ExitCode {
         if found.is_empty() {
             // an empty list would pass silently: that is a miss, not a clean tree
             eprintln!(
-                "skill_check: no skills found in {}. Run it inside an tackroom checkout or set TACKROOM_DIR.",
+                "skill_check: no skills found in {}. Run it inside a harness checkout or set PS_HARNESS_DIR.",
                 root.display()
             );
             return ExitCode::from(1);

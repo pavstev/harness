@@ -15,7 +15,7 @@
 //! allow` + `updatedInput` + a note, the shape the router uses). They deny only where the rewrite cannot
 //! reach the call (`bash -c`, `find -exec`, `--in-place`, a here-document, `procs`, a `ps` user filter),
 //! and G15 always denies a read of `local.zsh`. H1 is a hint, not a deny: a Bash `sed -n` or `cat` of a code file adds
-//! the context "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline ...", at most 3 times per session. H2 is a hint on
+//! the context "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline ...", at most 3 times per session. H2 is a hint on
 //! `UserPromptSubmit`: a phrase of the user from `guard_checks::H2_PHRASES` (one set per skill, first set wins)
 //! adds `The user said '<phrase>': run /ps:<name> first.` Never for a prompt that starts with `/` or
 //! `<command-message>`, never when the skill ran in the last 3 assistant turns, one hint per prompt. English
@@ -104,6 +104,8 @@ const LOOKUP_AGENTS: &[&str] = &["Explore", "claude-code-guide", "statusline-set
 const PLAN_SKILLS: &[&str] = &["superlite:brainstorming", "superlite:writing-plans"];
 /// superlite's own agents: its `sl` tool writes their briefs and its agent files pin model and effort.
 const SUPERLITE: &str = "superlite:";
+/// The agents of this plugin: Claude Code puts the plugin name in front.
+const PS: &str = "ps:";
 const BROWSER_PREFIXES: &[&str] = &["mcp__Claude_Browser__", "mcp__claude-in-chrome__"];
 const BROWSER_WARN_AT: usize = 5;
 const BROWSER_WARN_EVERY: usize = 20;
@@ -264,12 +266,20 @@ impl<'a> HookInput<'a> {
         self.tool_input.get(key).and_then(Value::as_str)
     }
 
-    /// The command of a Bash call, when it is not empty.
+    /// The command of a Bash or Monitor call, when it is not empty.
     fn bash_command(&self) -> Option<&'a str> {
-        if self.tool_name != Some("Bash") {
+        if !matches!(self.tool_name, Some("Bash" | "Monitor")) {
             return None;
         }
         self.input_str("command").filter(|s| !s.is_empty())
+    }
+
+    /// The command of a Bash call that has ended when the `PostToolUse` hook runs: a Monitor or a
+    /// background call has only started then.
+    fn finished_command(&self) -> Option<&'a str> {
+        let background = self.tool_input.get("run_in_background") == Some(&Value::Bool(true));
+        self.bash_command()
+            .filter(|_| self.tool_name == Some("Bash") && !background)
     }
 
     fn is_main_thread(&self) -> bool {
@@ -408,6 +418,11 @@ fn with_state<T>(data: &HookInput<'_>, f: impl FnOnce(&mut Map<String, Value>) -
 struct Slot {
     id: Option<String>,
     t: f64,
+}
+
+/// The agent name without this plugin's own prefix: `ps:worker` is `worker`.
+fn bare_kind(kind: &str) -> &str {
+    kind.strip_prefix(PS).unwrap_or(kind)
 }
 
 /// The state key of the slots a spawn of this agent type takes: superlite runs have their own pool.
@@ -964,7 +979,7 @@ fn prompt_cap(text: &str) -> Option<i64> {
 }
 
 fn default_cap(agent_type: Option<&str>) -> i64 {
-    match agent_type {
+    match agent_type.map(bare_kind) {
         Some("task-implementer" | "task-reviewer" | "researcher" | "ui-verifier" | "worker") => {
             3000
         }
@@ -2117,8 +2132,10 @@ fn g17_attr(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
 /// only where the rewrite cannot reach it (`procs`, a user filter, a `ps` in `bash -c`). The
 /// message names the safe command for the matched case (`pgrep -f`, `ps -o ... -p`, the exclude flag).
 fn g15_secrets(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
-    let Some(tool @ ("Read" | "Grep" | "Bash")) = data.tool_name else {
-        return Verdict::Allow;
+    let tool = match data.tool_name {
+        Some("Monitor") => "Bash", // it runs a shell command too
+        Some(t @ ("Read" | "Grep" | "Bash")) => t,
+        _ => return Verdict::Allow,
     };
     if !check_enabled(Check::G15) {
         return Verdict::Allow;
@@ -2132,6 +2149,22 @@ fn g15_secrets(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
         return Verdict::Allow;
     }
     verdict
+}
+
+/// G21: a git call that skips the hooks or overwrites the remote.
+fn g21_git(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
+    data.bash_command()
+        .map_or(Verdict::Allow, gc::g21_git_safety)
+}
+
+/// G22: a long sleep in a foreground Bash call. Monitor and background calls may wait.
+fn g22_sleep(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
+    let background = data.tool_input.get("run_in_background") == Some(&Value::Bool(true));
+    if data.tool_name != Some("Bash") || background {
+        return Verdict::Allow;
+    }
+    data.bash_command()
+        .map_or(Verdict::Allow, gc::g22_long_sleep)
 }
 
 const NOTE_G14_REWRITE: &str =
@@ -2267,7 +2300,7 @@ fn w5_record(data: &HookInput<'_>) {
     if !check_enabled(Check::W5) || data.interrupted {
         return;
     }
-    let Some(key) = data.bash_command().and_then(|c| w5_key(data, c)) else {
+    let Some(key) = data.finished_command().and_then(|c| w5_key(data, c)) else {
         return;
     };
     let Some(fp) = proj::tree_fingerprint(&data.call_cwd()) else {
@@ -2482,7 +2515,7 @@ fn g20_big_read(data: &HookInput<'_>, _ctx: &Ctx<'_>) -> Verdict {
         .file_name()
         .map_or_else(|| real.clone(), |n| n.to_string_lossy().into_owned());
     Verdict::Deny(format!(
-        "G20: {name} is {}K chars. Read only the part you need with offset and limit, or run ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline {raw} first. Repeat this exact call to read the whole file.",
+        "G20: {name} is {}K chars. Read only the part you need with offset and limit, or run ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline {raw} first. Repeat this exact call to read the whole file.",
         meta.len() / 1000
     ))
 }
@@ -2528,7 +2561,7 @@ fn g19_record(data: &HookInput<'_>) {
             same.then_some(dir)
         });
     let passed = data
-        .bash_command()
+        .finished_command()
         .is_some_and(|c| proj::plain_check(c).is_some());
     if edited.is_none() && !passed {
         return;
@@ -2730,7 +2763,7 @@ fn route_agent(data: &HookInput<'_>) -> (Option<Value>, Option<String>) {
     }
     let desc = text("description").unwrap_or("");
     let head: String = text("prompt").unwrap_or("").chars().take(400).collect();
-    let final_ = kind == Some("code-reviewer")
+    let final_ = kind.map(bare_kind) == Some("code-reviewer")
         && (FINAL_REVIEW.is_match(desc) || FINAL_REVIEW.is_match(&head));
     let opus_row = kind == Some("Plan") || (final_ && !PANEL_ANGLE.is_match(desc));
     let model: String;
@@ -2786,6 +2819,7 @@ fn route_agent(data: &HookInput<'_>) -> (Option<Value>, Option<String>) {
 
 /// The front matter of the agent file whose `name:` is `kind`. The project folders come first
 /// (from `cwd` up to the git root, nearest first; never `$HOME` itself), then `$HOME/.claude/agents`.
+/// A `ps:` name is looked up in this plugin's `agents/` folder only.
 /// None on any error: the router then uses its table.
 fn agent_file_meta(
     kind: &str,
@@ -2793,6 +2827,14 @@ fn agent_file_meta(
 ) -> Option<std::collections::BTreeMap<String, String>> {
     let home = paths::home();
     let mut left = 400; // files to read in all
+    if let Some(own) = kind.strip_prefix(PS) {
+        return scan_agents(
+            &agent_config::claude_dir().join("agents"),
+            own,
+            0,
+            &mut left,
+        );
+    }
     for dir in Path::new(cwd?).ancestors().take(24) {
         if dir == home || dir.parent().is_none() {
             break;
@@ -2848,7 +2890,7 @@ type WarnFn = fn(&HookInput<'_>, &Ctx<'_>) -> Option<String>;
 fn pretool(data: &HookInput<'_>, ctx: &Ctx<'_>) -> Verdict {
     // g8_record records the spawn it allows, so it runs after every other deny
     // each check runs only when its id is enabled (G14 and G15 also test their own id)
-    let guards: [(Check, GuardFn); 14] = [
+    let guards: [(Check, GuardFn); 16] = [
         (Check::G3, g3_pretool),
         (Check::G7, g7_heavy),
         (Check::G1, g1_agent),
@@ -2862,6 +2904,8 @@ fn pretool(data: &HookInput<'_>, ctx: &Ctx<'_>) -> Verdict {
         (Check::G17, g17_attr),
         (Check::G18, g18_stuck),
         (Check::G20, g20_big_read),
+        (Check::G21, g21_git),
+        (Check::G22, g22_sleep),
         (Check::G8, g8_record),
     ];
     for (check, g) in guards {
@@ -2880,7 +2924,10 @@ fn pretool(data: &HookInput<'_>, ctx: &Ctx<'_>) -> Verdict {
 /// secret shape, or a body the guard cannot read. Returns the JSON line of an `ask`, or None. In
 /// shadow mode (`GUARD_SHADOW`) it logs what it would ask and lets the call through.
 fn outbound_ask(data: &HookInput<'_>) -> Option<String> {
-    let tool = data.tool_name?;
+    let tool = match data.tool_name? {
+        "Monitor" => "Bash", // it runs a shell command too
+        t => t,
+    };
     let Verdict::Ask(msg) = gc::run_gated(Check::G16, || {
         gc::g16_run(tool, data.tool_input, &data.call_cwd())
     }) else {
@@ -2909,7 +2956,7 @@ fn h1_hint(data: &HookInput<'_>) -> Option<String> {
     })?;
     show.then(|| {
         format!(
-            "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline {file}, then ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx read {file} <symbol>"
+            "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline {file}, then ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx read {file} <symbol>"
         )
     })
 }
@@ -3272,7 +3319,7 @@ mod tests {
             .filter(|(_, p)| *p == "core")
             .map(|(c, _)| c.id())
             .collect();
-        assert_eq!(core, ["G8", "G14", "G15", "G16"]);
+        assert_eq!(core, ["G8", "G14", "G15", "G16", "G21"]);
     }
 
     #[test]

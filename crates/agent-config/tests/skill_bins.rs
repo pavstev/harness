@@ -436,9 +436,9 @@ fn test_spawns_and_agents_table() {
     assert_eq!(
         spawns,
         [
-            r#"["general-purpose",60000]"#,
-            r#"["general-purpose",64000]"#,
-            r#"["researcher",15000]"#
+            r#"["general-purpose",60000,"claude-sonnet-5-5"]"#,
+            r#"["general-purpose",64000,"claude-sonnet-5-5"]"#,
+            r#"["researcher",15000,"claude-sonnet-5-5"]"#
         ]
     );
     let types: Vec<&str> = s1["agent_calls"]
@@ -452,11 +452,11 @@ fn test_spawns_and_agents_table() {
     let cut = "2026-10-15T00:00:00+00:00";
     let out = stats(&home, &["agents", "--in", &rows_arg, "--cut", cut]);
     assert!(
-        out.contains("| general-purpose | 2 (67%) | 62 | 0 (0%) | - |"),
+        out.contains("| general-purpose | 2 (67%) | 62 | 0 (0%) | - | sonnet 2 |"),
         "{out}"
     );
     assert!(
-        out.contains("| worker | 0 (0%) | - | 2 (100%) | 15 |"),
+        out.contains("| worker | 0 (0%) | - | 2 (100%) | 15 | sonnet 2 |"),
         "{out}"
     );
     assert!(out.contains("Sessions: P0 1, P1 1"), "{out}");

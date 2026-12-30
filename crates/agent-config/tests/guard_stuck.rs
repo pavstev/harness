@@ -207,7 +207,7 @@ fn a_new_user_message_clears_the_count() {
 #[test]
 fn an_interrupted_call_is_no_failed_try() {
     let w = W::new();
-    let ev = w.bash("sleep 99");
+    let ev = w.bash("make release");
     for _ in 0..3 {
         let mut f = ev.clone();
         f["is_interrupt"] = json!(true);

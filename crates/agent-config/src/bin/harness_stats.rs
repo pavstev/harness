@@ -590,7 +590,18 @@ fn cmd_collect(a: &CollectArgs) {
                     } else {
                         Value::from("?")
                     };
-                    spawns.push(Value::Array(vec![at, Value::from(ss.first_ctx)]));
+                    // the model that answered most turns, not the one the call asked for
+                    let ran = ss
+                        .models
+                        .most_common(None)
+                        .into_iter()
+                        .find_map(|(m, _)| m)
+                        .unwrap_or_else(|| "?".into());
+                    spawns.push(Value::Array(vec![
+                        at,
+                        Value::from(ss.first_ctx),
+                        Value::from(ran),
+                    ]));
                 }
             }
             let m = meta.get(&sid);
@@ -1088,6 +1099,14 @@ fn cmd_report(a: &ReportArgs) {
     }
 }
 
+/// The family name in a model id: `claude-opus-5-6` is `opus`. An unknown id stays as it is.
+fn model_family(id: &str) -> &str {
+    ["opus", "sonnet", "haiku", "fable"]
+        .into_iter()
+        .find(|f| id.contains(f))
+        .unwrap_or(id)
+}
+
 /// Context sizes of the sub-agent spawns, grouped by agent type.
 type SpawnCtxByType = Vec<(String, Vec<Num>)>;
 
@@ -1095,6 +1114,8 @@ fn cmd_agents(a: &AgentsArgs) {
     let rows = load(&a.inp);
     let (cuts, groups) = periods(&rows, &a.cut);
     let mut data: Vec<(String, SpawnCtxByType)> = vec![];
+    let mut ran_on: std::collections::BTreeMap<String, Counter<String>> =
+        std::collections::BTreeMap::new();
     for (k, rs) in &groups {
         let mut by: SpawnCtxByType = vec![];
         for r in rs {
@@ -1109,6 +1130,12 @@ fn cmd_agents(a: &AgentsArgs) {
                 }
                 let typ = key_str(&pair[0]);
                 let ctx = num_of(&pair[1]).unwrap_or(Num::I(0));
+                // rows collected before the model was kept have two fields
+                let model = pair.get(2).and_then(Value::as_str).unwrap_or("?");
+                ran_on
+                    .entry(typ.clone())
+                    .or_default()
+                    .add(model_family(model).to_string(), 1);
                 match by.iter_mut().find(|(t, _)| *t == typ) {
                     Some((_, v)) => v.push(ctx),
                     None => by.push((typ, vec![ctx])),
@@ -1137,13 +1164,13 @@ fn cmd_agents(a: &AgentsArgs) {
     types.sort_by_key(|t| Reverse(count(t)));
     out!("{}", periods_line(&cuts));
     out!(
-        "| agent type | {} |",
+        "| agent type | {} | ran on |",
         data.iter()
             .map(|(k, _)| format!("{k} spawns (share) | {k} start K"))
             .collect::<Vec<_>>()
             .join(" | ")
     );
-    out!("|---|{}", "---|---|".repeat(data.len()));
+    out!("|---|{}---|", "---|---|".repeat(data.len()));
     let n = slice_end(types.len(), a.top);
     for t in &types[..n] {
         let mut cells: Vec<String> = vec![];
@@ -1159,7 +1186,14 @@ fn cmd_agents(a: &AgentsArgs) {
             };
             cells.push(format!("{} ({}%) | {}", xs.len(), share, k));
         }
-        out!("| {} | {} |", t, cells.join(" | "));
+        let models = ran_on.get(t).map_or_else(String::new, |c| {
+            c.most_common(None)
+                .iter()
+                .map(|(m, n)| format!("{m} {n}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
+        out!("| {} | {} | {} |", t, cells.join(" | "), models);
     }
     out!(
         "\nSessions: {}",
@@ -1174,6 +1208,9 @@ fn cmd_agents(a: &AgentsArgs) {
     );
     out!(
         "task-implementer / worker should rise after a dispatch change. Agents with a tools: list start near 15K."
+    );
+    out!(
+        "Ran on = the model that answered. A final code-reviewer should show opus; if not, check the guard router."
     );
     let small: Vec<&str> = groups
         .iter()

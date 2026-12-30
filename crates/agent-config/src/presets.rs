@@ -189,7 +189,7 @@ pub fn rules_text(plugin: &Path, names: &[String]) -> String {
 
 /// The first line of every rules file `sync` writes. A file without it is never touched.
 pub const SYNC_MARK: &str =
-    "<!-- generated-by: tackroom (ps plugin). Change the plugin settings, not this file. -->";
+    "<!-- generated-by: ps-harness (ps plugin). Change the plugin settings, not this file. -->";
 /// The mark from the time this repo was called agent-kit. A file with it counts as synced too.
 const OLD_SYNC_MARK: &str =
     "<!-- generated-by: agent-kit (ps plugin). Change the plugin settings, not this file. -->";

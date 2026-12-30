@@ -39,7 +39,7 @@ Nothing loads this file. Read it when you build or change a repo's agents or its
 ```markdown
 # Agent map: <repo>
 
-<!-- For the main thread, before it spawns a helper here. Under 60 lines. Shared side: tackroom `docs/HARNESS-MAP.md` -->
+<!-- For the main thread, before it spawns a helper here. Under 60 lines. Shared side: harness `docs/HARNESS-MAP.md` -->
 
 ## Jobs
 | Job | Dispatch, in order | Check |

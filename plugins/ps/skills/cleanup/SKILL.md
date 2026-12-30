@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: "Finds and frees disk space on the whole machine with one fixed script: tool caches (Homebrew, pnpm, uv, npm, Cargo, Go, pip, Playwright, ~/Library/Caches, ~/.cache), app caches, old files in /tmp and $TMPDIR, Docker and OrbStack containers, images and build cache, node_modules, target and .venv folders of idle projects, and the Trash. It lists backups, VMs, models, old toolchains and system folders for the user to decide. Use when the user asks to clean the system or the disk, free space, clear caches, prune Docker or OrbStack, find backups or big folders, or says the disk is full."
+description: "Frees disk space on the whole machine with one fixed script. Use when the user asks to clean the system or the disk, free space, clear caches, prune Docker or OrbStack, find backups or big folders, or says the disk is full. Cleans tool and app caches, old temp files, Docker and OrbStack leftovers, node_modules, target and .venv folders of idle projects, and the Trash. Lists backups, VMs, models and old toolchains for the user to decide."
 argument-hint: "[scan | clean <tiers>] [--days N] [--quick]"
 allowed-tools: "Bash(bash ${CLAUDE_SKILL_DIR}/scripts/cleanup.sh *)"
 ---

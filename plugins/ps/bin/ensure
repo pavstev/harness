@@ -17,14 +17,14 @@
 #  line and skill calls, which do not get them, and runs `agent-config presets
 #  sync` to copy the rules into ~/.claude/rules.
 #
-#  Skip the download with TACKROOM_BIN_DIR (your own binaries) or
-#  TACKROOM_NO_FETCH=1.
+#  Skip the download with PS_HARNESS_BIN_DIR (your own binaries) or
+#  PS_HARNESS_NO_FETCH=1.
 # ============================================================================
 set -u
 
 ROOT="${CLAUDE_PLUGIN_ROOT:-}"
-DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-tackroom}"
-REPO="${TACKROOM_REPO:-pavstev/tackroom}"
+DATA="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-harness}"
+REPO="${PS_HARNESS_REPO:-pavstev/harness}"
 [ -n "$ROOT" ] || exit 0
 
 BIN="$DATA/bin"
@@ -34,6 +34,11 @@ cp "$ROOT/bin/rust-bin" "$BIN/rust-bin" 2>/dev/null && chmod +x "$BIN/rust-bin" 
 
 # The old launcher path ~/.claude/hooks/rust-bin stays valid (rules, guard tips and other
 # repos name it): a link to the bin folder, made only when nothing is there.
+# A link that the plugin made under its old name (ps-agent-kit) moves over, but only to the
+# installed plugin: a `--plugin-dir` run has a data folder of its own (ps-inline) with no binaries.
+case "$DATA $(readlink "$HOME/.claude/hooks" 2>/dev/null)" in
+  */ps-harness\ */plugins/data/ps-agent-kit/bin) rm -f "$HOME/.claude/hooks" 2>/dev/null ;;
+esac
 [ -e "$HOME/.claude/hooks" ] || [ -L "$HOME/.claude/hooks" ] || ln -s "$BIN" "$HOME/.claude/hooks" 2>/dev/null
 
 # A link to this plugin version, by a path that stays the same across versions,
@@ -53,8 +58,8 @@ sync_rules() {
 }
 sync_rules
 
-[ -n "${TACKROOM_BIN_DIR:-}" ] && exit 0
-[ "${TACKROOM_NO_FETCH:-}" = 1 ] && exit 0
+[ -n "${PS_HARNESS_BIN_DIR:-}" ] && exit 0
+[ "${PS_HARNESS_NO_FETCH:-}" = 1 ] && exit 0
 
 version=$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$ROOT/.claude-plugin/plugin.json" 2>/dev/null | head -n 1)
 [ -n "$version" ] || exit 0

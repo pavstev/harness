@@ -179,7 +179,7 @@ impl Fx {
             "",
             &[
                 ("HOME", home),
-                ("TACKROOM_DIR", repo),
+                ("PS_HARNESS_DIR", repo),
                 ("DOTFILES_VERBOSE", "1"),
             ],
             None,
@@ -465,7 +465,7 @@ fn plugin_config_file_wins_over_the_dotfiles_settings() {
     );
     assert_eq!(agent_config::setting(&home, "PRESETS"), "clock");
     wr(
-        &home.join(".claude/plugins/data/ps-tackroom/config"),
+        &home.join(".claude/plugins/data/ps-harness/config"),
         "PRESETS=clock workflow\nTIMEZONE=\n",
     );
     assert_eq!(agent_config::setting(&home, "PRESETS"), "clock workflow");

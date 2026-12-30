@@ -20,7 +20,7 @@ const CLAUDE_MD: &str =
 const OWNER_MD: &str = "## Off-limits\n\n- never do the secret thing\n";
 const OWNER_REL: &str = ".config/dotfiles/owner.md";
 const SETTINGS_REL: &str = ".config/dotfiles/settings";
-const MARK: &str = "generated-by: tackroom";
+const MARK: &str = "generated-by: ps-harness";
 const MANAGED: &str = ".dotfiles-managed.json";
 const USER_RULES_MARK: &str = ".config/dotfiles/cursor-user-rules.sha256";
 
@@ -103,7 +103,7 @@ impl Fx {
         let repo = self.repo.to_str().unwrap();
         let mut env = vec![
             ("HOME", home),
-            ("TACKROOM_DIR", repo),
+            ("PS_HARNESS_DIR", repo),
             ("DOTFILES_VERBOSE", "1"),
         ];
         env.extend_from_slice(extra);
@@ -1141,7 +1141,7 @@ fn test_a_second_opencode_run_is_one_line() {
             "",
             &[
                 ("HOME", home),
-                ("TACKROOM_DIR", repo),
+                ("PS_HARNESS_DIR", repo),
                 ("DOTFILES_PROFILE", "shared"),
             ],
             None,

@@ -19,7 +19,7 @@ You are the hub. You plan and track. You do not build. Each task runs in its own
    - The repo's fast check (`check:fast`), run once after the last edit.
    - A final review by the `code-reviewer` agent on Opus, before every push, always.
    - Then `git fetch`, rebase on `origin/main`, and push.
-   - Push to main only when the repo's origin owner (`git remote get-url origin`) is in `SHIP_OWNERS`. Read it with `rg '^SHIP_OWNERS=' ~/.claude/plugins/data/ps-tackroom/config ~/.config/dotfiles/settings` (the plugin config wins; never open the `dots settings` menu). Write the answer into the brief as a fact: "push to main" or "push a branch and open a PR". When the setting is empty or missing, or the origin owner is not in it: branch and PR. A rule in any `CLAUDE.md` of the repo wins over both (for example "never push to main without asking" or "push only when asked"). Find them all with `fd -H -t f '^CLAUDE.md$' <repo>`, not only the root one; a rule in a subfolder counts when the task touches that folder. Write the result into the brief.
+   - Push to main only when the repo's origin owner (`git remote get-url origin`) is in `SHIP_OWNERS`. Read it with `rg '^SHIP_OWNERS=' ~/.claude/plugins/data/ps-harness/config ~/.config/dotfiles/settings` (the plugin config wins; never open the `dots settings` menu). Write the answer into the brief as a fact: "push to main" or "push a branch and open a PR". When the setting is empty or missing, or the origin owner is not in it: branch and PR. A rule in any `CLAUDE.md` of the repo wins over both (for example "never push to main without asking" or "push only when asked"). Find them all with `fd -H -t f '^CLAUDE.md$' <repo>`, not only the root one; a rule in a subfolder counts when the task touches that folder. Write the result into the brief.
    - A conflict it cannot solve: stop and report. Never force-push.
    - A dev server in a worktree only when that repo's `.claude/launch.json` entry has `autoPort: true` or calls `rust-bin port`. Else no dev server: tests and headless checks only. Write it into the brief as a fact per repo, whether the task needs a server or not: "dev server allowed (autoPort)" or "no dev server in the worktree".
    - The owner's rules: plain worktree commands (one command, from the worktree root), no em dashes, no AI attribution, proof before done.
@@ -37,7 +37,7 @@ You are the hub. You plan and track. You do not build. Each task runs in its own
    - Read the diff stat. Then archive that session with `mcp__ccd_session_mgmt__archive_session`. Never archive the hub itself, a pinned session, or a session that waits on an answer.
    - Not proven: send the session one `SendMessage` with what is missing.
 7. **Relay.** A session that waits on a decision: ask the user in one question card (all waiting sessions together). Then `SendMessage` to its `local_…` id and quote the user's words. An approval never relays: a blocked tool goes back to the user.
-8. **Finish.** End with the table and one line per open item. A task that changed tackroom reaches the installed plugin only after a release (see its `AGENTS.md`): say so when one is open.
+8. **Finish.** End with the table and one line per open item. A task that changed harness reaches the installed plugin only after a release (see its `AGENTS.md`): say so when one is open.
 
 ## Red flags
 

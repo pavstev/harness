@@ -107,6 +107,8 @@ A deny wins over a warning. Tests: `cargo test --test guard` in `crates/agent-co
 | G20 | PreToolUse `Read`, main thread and helpers | denies a `Read` with no `offset` and no `limit` of an existing file over 40,000 bytes, once per file per session: "G20: <name> is <N>K chars. Read only the part you need with offset and limit, or run `rust-bin ctx outline <path>` first. Repeat this exact call to read the whole file." The deny records the real path in the session state (`big_reads`), so the same call again goes through. Images, PDFs and notebooks (png, jpg, jpeg, gif, webp, svg, pdf, ipynb) are exempt. A missing file, or an error reading the size or the state, lets the call through |
 | W3 | PreToolUse browser tools (`mcp__Claude_Browser__*`, `mcp__claude-in-chrome__*`) | warn in a main window: at the 6th browser call of a turn (then every 20th), route checks to `ui-verifier` |
 | W4 | PreToolUse `Agent` | warn: past 15 spawns or 1.5M subagent tokens in a session (the `totalTokens` of each Agent result, and of each background task notification once), a budget note on every 5th spawn |
+| G21 | PreToolUse `Bash`, `Monitor` | core, always on: denies a git call that skips the hooks (`--no-verify`, `commit -n`) and a push that overwrites the remote unseen (`--force`, `-f`, `+ref`). `--force-with-lease` passes. The Cursor adapter runs it too |
+| G22 | PreToolUse `Bash` | denies a `sleep` of 30 seconds or more in a foreground call. `run_in_background`, Monitor and a `sleep $VAR` pass |
 
 **Router** (PreToolUse `Agent`, main thread, not `fork`): the guard sets `model` and `effort`, and
 `xhigh` or `max` never pass. `Plan` and a `code-reviewer` doing a final or whole-branch review
@@ -114,7 +116,8 @@ A deny wins over a warning. Tests: `cargo test --test guard` in `crates/agent-co
 opus + high. Every other row never raises
 cost: the lower of the caller's model and the table's (`Explore`, `claude-code-guide`,
 `statusline-setup`: haiku; the rest: sonnet), effort `high` unless the caller gave `low` or
-`medium`, no effort for haiku. The agent file's own pin counts when the caller gave none: the router
+`medium`, no effort for haiku. An agent of this plugin counts with or without its prefix
+(`ps:code-reviewer` is `code-reviewer`), and its pin comes from the plugin's own `agents/` folder. The agent file's own pin counts when the caller gave none: the router
 finds the file by its `name:` (project `.claude/agents/` from the call's `cwd` up to the git root, then
 `~/.claude/agents/`) and keeps its `model:` when that is not dearer than the table's, and its `effort:`
 when that is `low` or `medium`. Any error there falls back to the table. A changed call is

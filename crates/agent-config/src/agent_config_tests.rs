@@ -3,7 +3,7 @@
 //! are in `tests/agent_config.rs`.
 //!
 //! Every test gets its own temp HOME and its own fake repo (`claude/`, `cursor/`). The functions read
-//! HOME and the repo from the environment (`HOME`, `TACKROOM_DIR`) and the dry-run flag from a
+//! HOME and the repo from the environment (`HOME`, `PS_HARNESS_DIR`) and the dry-run flag from a
 //! global, so a test takes `LOCK` for its whole run and sets all three. Nothing here touches the
 //! real `~/.cursor` or `~/.claude`.
 use super::*;
@@ -125,7 +125,7 @@ impl Fx {
         let repo = tmp.join("repo");
         fs::create_dir_all(&home).unwrap();
         set_env("HOME", &home);
-        set_env("TACKROOM_DIR", &repo);
+        set_env("PS_HARNESS_DIR", &repo);
         out::set_verbose(true); // the tests read each line; the Quiet tests are in tests/agent_config.rs
         out::set_color(false);
         for k in [
@@ -1183,7 +1183,7 @@ fn test_non_object_hooks_left_untouched() {
 #[test]
 fn test_path_with_spaces_is_quoted() {
     let fx = Fx::new();
-    // The script path comes from TACKROOM_DIR, so a repo folder with a space moves it.
+    // The script path comes from PS_HARNESS_DIR, so a repo folder with a space moves it.
     let spaced = fx.repo.join("my cursor");
     wr(
         &spaced
@@ -1193,7 +1193,7 @@ fn test_path_with_spaces_is_quoted() {
             .join("rust-bin"),
         "#",
     );
-    set_env("TACKROOM_DIR", &spaced);
+    set_env("PS_HARNESS_DIR", &spaced);
     call(|| cursor_hooks(&fx.home));
     let cmd = rj(&hooks_path(&fx))["hooks"]["preCompact"][0]["command"]
         .as_str()
@@ -1579,14 +1579,13 @@ fn test_statusline_added_only_when_launcher_exists() {
     run_cfg(&fx);
     assert!(rj(&cfg_path(&fx)).get("statusLine").is_none());
     wr(
-        &fx.home
-            .join(".claude/plugins/data/ps-tackroom/bin/rust-bin"),
+        &fx.home.join(".claude/plugins/data/ps-harness/bin/rust-bin"),
         "#!/bin/sh\n",
     );
     run_cfg(&fx);
     assert_eq!(
         rj(&cfg_path(&fx))["statusLine"],
-        json!({"type": "command", "command": "sh ~/.claude/plugins/data/ps-tackroom/bin/rust-bin statusline", "padding": 0})
+        json!({"type": "command", "command": "sh ~/.claude/plugins/data/ps-harness/bin/rust-bin statusline", "padding": 0})
     );
 }
 
@@ -1594,8 +1593,7 @@ fn test_statusline_added_only_when_launcher_exists() {
 fn test_user_statusline_wins() {
     let fx = Fx::new();
     wr(
-        &fx.home
-            .join(".claude/plugins/data/ps-tackroom/bin/rust-bin"),
+        &fx.home.join(".claude/plugins/data/ps-harness/bin/rust-bin"),
         "#!/bin/sh\n",
     );
     wj(
@@ -1610,8 +1608,7 @@ fn test_user_statusline_wins() {
 fn test_old_statusline_commands_are_replaced() {
     let fx = Fx::new();
     wr(
-        &fx.home
-            .join(".claude/plugins/data/ps-tackroom/bin/rust-bin"),
+        &fx.home.join(".claude/plugins/data/ps-harness/bin/rust-bin"),
         "#!/bin/sh\n",
     );
     let old_sh = fx.home.join(".claude").join("statusline.sh");
@@ -1619,20 +1616,21 @@ fn test_old_statusline_commands_are_replaced() {
         old_sh.to_str().unwrap(),
         "bash ~/.claude/hooks/rust-bin statusline",
         "sh ~/.claude/hooks/rust-bin statusline",
+        "sh ~/.claude/plugins/data/ps-agent-kit/bin/rust-bin statusline",
     ] {
         wj(
             &cfg_path(&fx),
             json!({"statusLine": {"type": "command", "command": old, "padding": 0}}),
         );
         run_cfg(&fx);
-        let want = json!({"type": "command", "command": "sh ~/.claude/plugins/data/ps-tackroom/bin/rust-bin statusline", "padding": 0});
+        let want = json!({"type": "command", "command": "sh ~/.claude/plugins/data/ps-harness/bin/rust-bin statusline", "padding": 0});
         assert_eq!(rj(&cfg_path(&fx))["statusLine"], want, "{old}");
     }
     // a second run keeps the new command, and another user command still wins
     run_cfg(&fx);
     assert_eq!(
         rj(&cfg_path(&fx))["statusLine"]["command"],
-        "sh ~/.claude/plugins/data/ps-tackroom/bin/rust-bin statusline"
+        "sh ~/.claude/plugins/data/ps-harness/bin/rust-bin statusline"
     );
     wj(
         &cfg_path(&fx),

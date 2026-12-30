@@ -6,12 +6,12 @@
 #  `ensure` (SessionStart) puts the release binaries and a copy of this file in
 #  the plugin data folder, so skills and the status line use one stable path:
 #
-#    ~/.claude/plugins/data/ps-tackroom/bin/rust-bin <name> [args...]
+#    ~/.claude/plugins/data/ps-harness/bin/rust-bin <name> [args...]
 #
 #  Where it looks, first match wins:
-#    1. $TACKROOM_BIN_DIR                         (an override, for tests)
+#    1. $PS_HARNESS_BIN_DIR                         (an override, for tests)
 #    2. the folder of this file, when it holds the binary (the data-folder copy)
-#    3. $CLAUDE_PLUGIN_DATA/bin, else ~/.claude/plugins/data/ps-tackroom/bin
+#    3. $CLAUDE_PLUGIN_DATA/bin, else ~/.claude/plugins/data/ps-harness/bin
 #    4. <repo>/crates/agent-config/target/release  (a checkout, for development)
 #
 #  With no binary, a hook (--hook) exits 0 silent; a skill call says what to do
@@ -29,9 +29,9 @@ case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
 
 # Windows builds end in .exe; try both names, so no shell variable decides the OS.
 for dir in \
-  "${TACKROOM_BIN_DIR:-}" \
+  "${PS_HARNESS_BIN_DIR:-}" \
   "$HERE" \
-  "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-tackroom}/bin" \
+  "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/plugins/data/ps-harness}/bin" \
   "$HERE/../../../crates/agent-config/target/release"; do
   [ -n "$dir" ] || continue
   for exe in "$name" "$name.exe"; do

@@ -24,7 +24,7 @@ In `crates/agent-config`:
 From the repo root:
 
 - `claude plugin validate --strict plugins/ps` and `claude plugin validate .`
-- `TACKROOM_DIR=$PWD crates/agent-config/target/debug/agent-config ports` refreshes the Cursor files.
+- `PS_HARNESS_DIR=$PWD crates/agent-config/target/debug/agent-config ports` refreshes the Cursor files.
 
 ## Release
 
@@ -35,8 +35,8 @@ or `plugins/ps/bin/`:
    `plugins/ps/.cursor-plugin/plugin.json`.
 2. Push main, then tag `v<version>` and push the tag. The release workflow builds the binaries for
    every OS and attaches them with `SHA256SUMS`.
-3. `claude plugin marketplace update tackroom && claude plugin update ps@tackroom`. The next
-   session start fetches the new binaries (`~/.claude/plugins/data/ps-tackroom/bin/.version`).
+3. `claude plugin marketplace update harness && claude plugin update ps@harness`. The next
+   session start fetches the new binaries (`~/.claude/plugins/data/ps-harness/bin/.version`).
 
 ## Layout
 

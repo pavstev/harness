@@ -52,7 +52,7 @@ small changes with evidence. The numbers come from the script, never from eyebal
    - the log covers all `--days` days (the report warns when it starts later; then cut nothing and
      say "too early, re-check on <date>");
    - the check is on and has 0 fires in the window;
-   - its doc comment in `crates/agent-config/src/bin/guard.rs` (tackroom) or `src/guard_checks.rs` does not
+   - its doc comment in `crates/agent-config/src/bin/guard.rs` (harness) or `src/guard_checks.rs` does not
      guard a rare but costly mistake. Read the comment of each candidate: the list is not fixed.
      Today G14 to G17 (a broken `sed -i`, secrets, outbound private words, AI attribution) are such
      checks and stay even at 0 fires;
@@ -86,7 +86,7 @@ spread wider than the gap between the means, is "no clear difference". Say that.
 
 | Evidence is | Put the fix in |
 |---|---|
-| the same in every project (tool misuse, polling, question count) | the plugin core rules or a preset (tackroom `plugins/ps/`), or the guard hook |
+| the same in every project (tool misuse, polling, question count) | the plugin core rules or a preset (harness `plugins/ps/`), or the guard hook |
 | one project's commands, gotchas, error cluster | that repo's `CLAUDE.md` (keep under 200 lines) |
 | one folder of a repo | `.claude/rules/<topic>.md` with `paths:` frontmatter |
 | a project subagent failing the same way | that agent's `.claude/agents/<name>.md` prompt |

@@ -1,7 +1,7 @@
 //! The Cursor hook binary: `rust-bin --hook guard_cursor <mode>`, wired into `~/.cursor/hooks.json`
 //! by `agent-config cursor`. Modes `prompt`, `subagent`, `compact` and `response` keep the context
 //! ceiling (guard G3) from a per-conversation state file. Mode `tool` runs the shared checks
-//! G14 to G17. It fails open: a bad input or a panic exits 0.
+//! G14 to G17 and G21. It fails open: a bad input or a panic exits 0.
 use agent_config::guard_checks as gc;
 use agent_config::transcript;
 use clap::Parser;
@@ -31,7 +31,7 @@ const USAGE_KEYS: &[&str] = &["usage", "token_usage", "tokenUsage", "tokens"];
 #[derive(Parser, Debug)]
 #[command(
     name = "guard_cursor",
-    about = "Cursor port of guard G3 (context ceiling) and the shared checks G14-G17"
+    about = "Cursor port of guard G3 (context ceiling) and the shared checks G14-G17 and G21"
 )]
 struct Cli {
     mode: Option<String>,
@@ -350,7 +350,7 @@ fn mode_response(data: &Value, key: &str) {
     }
 }
 
-// --- tool mode: the shared checks G14-G17 ---------------------------------------------
+// --- tool mode: the shared checks G14-G17, G21 ---------------------------------------------
 //
 // Cursor hook docs: https://cursor.com/docs/hooks (add `.md` for the text).
 // - `preToolUse` input: `tool_name` (`Shell`, `Read`, `Grep`, `Write`, `Task`, `MCP:<tool>`),
@@ -486,6 +486,16 @@ fn tool_verdict(call: &ToolCall) -> gc::Verdict {
     }
     let v = gc::run_gated(gc::Check::G15, || {
         gc::g15_secrets_at(tool, input, &cwd.to_string_lossy())
+    });
+    if v != gc::Verdict::Allow {
+        return v;
+    }
+    let v = gc::run_gated(gc::Check::G21, || {
+        if bash {
+            gc::g21_git_safety(command)
+        } else {
+            gc::Verdict::Allow
+        }
     });
     if v != gc::Verdict::Allow {
         return v;

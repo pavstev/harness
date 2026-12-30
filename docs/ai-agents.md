@@ -6,21 +6,21 @@ How Claude Code, Cursor and Opencode share one source, and what each one gets.
 it two ways: `agent-config` generates files for them, and it merges a few entries into config
 files they also write.
 
-Rules for generated files: a file with a `generated-by: tackroom` marker is ours and is
+Rules for generated files: a file with a `generated-by: ps-harness` marker is ours and is
 rewritten (files with the older `generated-by: dotfiles` or `generated-by: agent-kit` marker count too). A file without it is
 yours and is never touched. JSON files are merged key by key, your values win, and each change
 leaves a `<file>.bak-<timestamp>` copy.
 
 ## Claude Code
 
-`/plugin install ps@tackroom` loads the skills (`/ps:*`), agents (`ps:*`), output styles
+`/plugin install ps@harness` loads the skills (`/ps:*`), agents (`ps:*`), output styles
 (`ps:ELI5`, `ps:concise`) and hooks (`plugins/ps/hooks/hooks.json`) straight from the plugin.
 
 At each session start the `ensure` hook:
 
 - fetches the `agent-config` release binaries that match the plugin version into
-  `~/.claude/plugins/data/ps-tackroom/bin` (in the background; hooks fail open until then),
-- saves the plugin settings to `~/.claude/plugins/data/ps-tackroom/config`, for the status line
+  `~/.claude/plugins/data/ps-harness/bin` (in the background; hooks fail open until then),
+- saves the plugin settings to `~/.claude/plugins/data/ps-harness/config`, for the status line
   and skill calls, which do not get them,
 - runs `agent-config presets sync`, which copies the core rules and the enabled presets into
   `~/.claude/rules/` ([Presets](presets/README.md)).
@@ -86,11 +86,12 @@ A check also needs its preset on, and `GUARD_OFF` turns one off in every app.
 | G15 reading `local.zsh`, printing command lines | deny | deny (`preToolUse`: shell, read, grep) | deny (plugin) |
 | G16 text with a private word or a secret leaving the machine | ask | ask (`beforeShellExecution`, `beforeMCPExecution`) | blocked, no ask |
 | G17 assistant attribution in a commit, PR or issue (preset `no-ai-attribution`) | deny | deny (`preToolUse`, shell) | deny (plugin) |
+| G21 `--no-verify`, or a push with `--force` | deny | deny (`preToolUse`, shell) | not tested |
 | G3 context ceiling | yes | yes (`guard_cursor`, other modes) | no |
 | H1 hint to use `rust-bin ctx` when Bash runs `sed -n` or `cat` on a code file, not a text or data file such as md, json or yaml (preset `workflow`; never a deny; at most 3 per session) | yes | no | not tested |
 | W5 note "skip it" for a check command that already passed with the work tree unchanged (preset `workflow`; never a deny) | yes | no | not tested |
 | Format on edit (`rust-bin --hook proj format`; not a guard check) | yes | no (Cursor has its own `afterFileEdit` hook) | no |
-| G1, G2, G4 to G13, G18, G19, G20, router | yes | no | not tested |
+| G1, G2, G4 to G13, G18, G19, G20, G22, router | yes | no | not tested |
 
 The Opencode plugin runs the whole `guard pretool` hook, so a Claude check that looks at a shell
 command can also fire there. Only G14 to G17 are tested in Opencode.

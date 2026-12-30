@@ -257,12 +257,12 @@ fn skill_check_passes_repo_skills() {
         SKILL_CHECK,
         &["-q"],
         "",
-        &[("TACKROOM_DIR", s(&root))],
+        &[("PS_HARNESS_DIR", s(&root))],
         None,
     );
     assert_eq!((code, out.as_str()), (0, ""), "{err}");
     // without -q the last line counts the skills
-    let (code, out, _) = run_bin(SKILL_CHECK, &[], "", &[("TACKROOM_DIR", s(&root))], None);
+    let (code, out, _) = run_bin(SKILL_CHECK, &[], "", &[("PS_HARNESS_DIR", s(&root))], None);
     assert_eq!(code, 0);
     let last = out.lines().last().unwrap();
     assert!(last.ends_with(" skills checked, 0 failing"), "{last}");
@@ -359,7 +359,7 @@ fn skill_check_names_resolve_under_the_repo_skills() {
         SKILL_CHECK,
         &["ps:askme"],
         "",
-        &[("TACKROOM_DIR", s(&root))],
+        &[("PS_HARNESS_DIR", s(&root))],
         None,
     );
     assert_eq!(code, 0, "{out}");
@@ -369,7 +369,7 @@ fn skill_check_names_resolve_under_the_repo_skills() {
         SKILL_CHECK,
         &["ps:nope-nothing"],
         "",
-        &[("TACKROOM_DIR", s(&root))],
+        &[("PS_HARNESS_DIR", s(&root))],
         None,
     );
     assert_eq!(code, 1);
@@ -383,13 +383,13 @@ fn skill_check_with_no_skills_found_is_an_error_not_a_pass() {
         SKILL_CHECK,
         &[],
         "",
-        &[("TACKROOM_DIR", s(&empty))],
+        &[("PS_HARNESS_DIR", s(&empty))],
         Some(&empty),
     );
     assert_eq!(code, 1, "{out}{err}");
     assert_eq!(out, "");
     assert!(err.contains("no skills found in "), "{err}");
-    assert!(err.contains("TACKROOM_DIR"), "{err}");
+    assert!(err.contains("PS_HARNESS_DIR"), "{err}");
     assert!(
         err.contains(&format!(
             "{}",
@@ -402,7 +402,7 @@ fn skill_check_with_no_skills_found_is_an_error_not_a_pass() {
         SKILL_CHECK,
         &["-q"],
         "",
-        &[("TACKROOM_DIR", s(&empty))],
+        &[("PS_HARNESS_DIR", s(&empty))],
         Some(&empty),
     );
     assert_eq!(code, 1);

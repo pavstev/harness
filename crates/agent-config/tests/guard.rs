@@ -619,6 +619,159 @@ fn test_router_review_cases() {
     assert_routed(out.as_ref(), &ti, "sonnet", Some("high"));
 }
 
+/// G21: a commit or push that skips the hooks, and a push that overwrites without a lease.
+#[test]
+fn test_g21_git_safety() {
+    let g = G::new();
+    for cmd in [
+        "git commit --no-verify -m x",
+        "git commit -nm 'x'",
+        "git commit -an -m x",
+        "git -C /tmp/r commit -m x --no-verify",
+        "git add -A && git push origin main --no-verify",
+        "git push --force",
+        "git push -f origin main",
+        "git push origin main --force",
+        "git push -uf origin main",
+        "git push origin +main",
+        "git push --force-with-lease --force",
+        "bash -c 'git push -f'",
+        "git push --force # it's ours",
+        "git merge -S --no-verify topic",
+        "git rebase -m --no-verify main",
+        "git am -s --no-verify p.patch",
+        "git commit --no-verif -m x",
+    ] {
+        assert_deny(&g.pre_bash(cmd, &[]), "G21");
+    }
+    for cmd in [
+        "git push",
+        "git push -n",
+        "git push --force-with-lease",
+        "git push --force-with-lease=main:abc origin main",
+        "git push --follow-tags -u origin main",
+        "git push -o ci.skip",
+        "git commit -m 'never use --no-verify'",
+        "git commit -m --no-verify",
+        "git commit -F notes.txt",
+        "git commit -uno -m x",
+        "git commit -Sname -m x",
+        "git push # not --force",
+        "git commit -m 'fix #12 --no-verify text'",
+        "git clean -n",
+        "git log --oneline -n 20",
+        "git checkout -f main",
+        "echo 'git push --force'",
+        "rg -n -- --no-verify",
+    ] {
+        assert_allow(&g.pre_bash(cmd, &[]));
+    }
+}
+
+/// G22: a long sleep that keeps the session waiting. Short ones, background calls and Monitor pass.
+#[test]
+fn test_g22_long_sleep() {
+    let g = G::new();
+    for cmd in [
+        "sleep 30",
+        "sleep 5m",
+        "sleep 1h",
+        "sleep 20 20",
+        "make deploy; sleep 120 && tail -5 log",
+        "for i in 1 2 3; do sleep 60; done",
+        "while ! test -f x; do sleep 45; done",
+        "./server & sleep 60; curl localhost",
+        "make 2>&1; sleep 60",
+        "sleep 60 && echo ok",
+    ] {
+        assert_deny(&g.pre_bash(cmd, &[]), "G22");
+    }
+    for cmd in [
+        "sleep 2",
+        "sleep 29.5",
+        "sleep $N",
+        "echo sleep 300",
+        "usleep 900",
+        "sleep 1 # was 60",
+        "sleep 60 &",
+        "(sleep 60; kill $P) & ./run",
+        "echo a && sleep 60 & echo b",
+    ] {
+        assert_allow(&g.pre_bash(cmd, &[]));
+    }
+    assert_allow(&g.pre(
+        "Bash",
+        json!({"command": "sleep 300; echo ready", "run_in_background": true}),
+    ));
+    assert_allow(&g.pre("Monitor", json!({"command": "sleep 300; echo ready"})));
+}
+
+/// A Monitor call runs a shell command too: the secret check denies or rewrites it like Bash, and
+/// the rewrite keeps the call's other fields.
+#[test]
+fn test_monitor_commands_get_the_bash_checks() {
+    let g = G::new();
+    let deny = g.pre("Monitor", json!({"command": "cat ~/.config/zsh/local.zsh"}));
+    assert_ne!(deny.0, 0, "{deny:?}");
+    let res = g.pre(
+        "Monitor",
+        json!({"command": "ps aux", "description": "watch", "persistent": true}),
+    );
+    let out = json_out(&res)["hookSpecificOutput"]["updatedInput"].clone();
+    assert_ne!(out["command"], json!("ps aux"));
+    assert_eq!(out["description"], json!("watch"));
+    assert_eq!(out["persistent"], json!(true));
+    // text with a secret that leaves the machine asks first
+    let body = format!("gh issue comment 5 --body \"{}\"", gh_token());
+    assert!(fired(&g.pre("Monitor", json!({"command": body}))));
+    // a check that Monitor started has not passed yet
+    let repo = g.make_repo(false);
+    let ev = |tool: &str| {
+        json!({"session_id": "mon", "tool_name": tool, "tool_input": {"command": "cargo test"},
+            "tool_response": {}, "cwd": repo})
+    };
+    g.run("posttool", &ev("Monitor"));
+    assert_allow(&g.run("pretool", &ev("Bash")));
+    // a loop that waits is what Monitor is for
+    assert_allow(&g.pre(
+        "Monitor",
+        json!({"command": "until test -f done.txt; do sleep 5; done"}),
+    ));
+    let hooks: Value =
+        serde_json::from_str(include_str!("../../../plugins/ps/hooks/hooks.json")).unwrap();
+    let matcher = hooks["hooks"]["PreToolUse"][0]["matcher"].as_str().unwrap();
+    assert!(matcher.split('|').any(|m| m == "Monitor"), "{matcher}");
+}
+
+/// The agents of the plugin arrive with its name in front: `ps:code-reviewer`.
+#[test]
+fn test_router_knows_the_plugin_agents() {
+    let g = G::new();
+    let (ti, out) = g.route_full(
+        "ps:code-reviewer",
+        None,
+        None,
+        "Final whole-branch review",
+        BRIEF,
+        json!({}),
+    );
+    assert_routed(out.as_ref(), &ti, "opus", Some("high"));
+    let (ti, out) = g.route_full(
+        "ps:code-reviewer",
+        Some("opus"),
+        None,
+        "panel: security",
+        &format!("Final review. {BRIEF}"),
+        json!({}),
+    );
+    assert_routed(out.as_ref(), &ti, "sonnet", Some("high"));
+    // the plugin's own agent file pins haiku
+    let (ti, out) = g.route("ps:session-finder", None, None);
+    assert_routed(out.as_ref(), &ti, "haiku", None);
+    let (ti, out) = g.route("ps:worker", None, None);
+    assert_routed(out.as_ref(), &ti, "sonnet", Some("high"));
+}
+
 #[test]
 fn test_router_never_raises_cost() {
     let g = G::new();
@@ -4912,6 +5065,8 @@ impl G {
                 &format!("gh pr create --title t --body \"{}\"", gh_token()),
                 &[],
             ),
+            "G21" => self.pre_bash("git push --force", &[]),
+            "G22" => self.pre_bash("sleep 300", &[]),
             "G17" => self.pre_bash(&format!("git commit -m \"x\" -m \"{}\"", attr_line()), &[]),
             other => panic!("no trigger for {other}"),
         }
@@ -6180,7 +6335,7 @@ fn h1_hints_ctx_for_sed_n_and_cat_of_code() {
     let g = G::new();
     let hint = |file: &str| {
         format!(
-            "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline {file}, then ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx read {file} <symbol>"
+            "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline {file}, then ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx read {file} <symbol>"
         )
     };
     let cases: [(&str, &str); 8] = [
@@ -6233,7 +6388,7 @@ fn h1_gives_at_most_three_hints_per_session() {
     for n in 1..=3 {
         assert_warn(
             &g.bash_sid("h1c", &format!("cat src/f{n}.ts"), &[]),
-            "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline",
+            "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline",
         );
     }
     assert_allow(&g.bash_sid("h1c", "cat src/f4.ts", &[]));
@@ -6241,12 +6396,12 @@ fn h1_gives_at_most_three_hints_per_session() {
     // a call that gets no hint does not use one up, and another session has its own count
     assert_warn(
         &g.bash_sid("h1d", "cat src/f1.ts", &[]),
-        "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline",
+        "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline",
     );
     assert_allow(&g.bash_sid("h1d", "cat notes.xyz", &[]));
     assert_warn(
         &g.bash_sid("h1d", "cat src/f2.ts", &[]),
-        "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline",
+        "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline",
     );
 }
 
@@ -6274,7 +6429,7 @@ fn h1_is_silent_for_text_files_and_hints_for_code() {
     }
     assert_warn(
         &g.bash_sid("h1u", "sed -n 1,80p src/a.rs", &[]),
-        "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline src/a.rs",
+        "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline src/a.rs",
     );
 }
 
@@ -6288,7 +6443,7 @@ fn h1_guard_off_turns_it_off() {
     g.set("");
     assert_warn(
         &g.bash_sid("h1g", "cat src/a.ts", &[]),
-        "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline",
+        "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline",
     );
 }
 
@@ -6302,7 +6457,7 @@ fn fire_log_records_each_check_that_fires() {
     assert_eq!(fires(), "", "a quiet call logs nothing");
     assert_warn(
         &g.bash_sid("fl1", "cat src/a.ts", &[]),
-        "Tip: ~/.claude/plugins/data/ps-tackroom/bin/rust-bin ctx outline",
+        "Tip: ~/.claude/plugins/data/ps-harness/bin/rust-bin ctx outline",
     );
     g.set(&format!("PRIVATE_WORDS=\"{WORD}\"\n"));
     let cmd = format!("gh pr create --title t --body \"{WORD}\"");

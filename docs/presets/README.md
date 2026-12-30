@@ -11,7 +11,7 @@ rules live in `plugins/ps/core/rules.md`.
 
 | Preset | What it does | Guard |
 |--------|--------------|-------|
-| `workflow` | Speed over ceremony, hand-offs in files, helper briefs, question style and a fixed set of agents | G1-G7, G12, G13, G18, G19, G20, H1, W5 |
+| `workflow` | Speed over ceremony, hand-offs in files, helper briefs, question style and a fixed set of agents | G1-G7, G12, G13, G18, G19, G20, G22, H1, W5 |
 | `models` | Effort and model picks for the main thread, helpers and hand-offs | G9, ROUTER |
 | `clock` | Say the local time and an estimate with a range before and after each phase | G11 |
 | `plain-writing` | Short plain sentences, no em dashes, no taglines | none |
