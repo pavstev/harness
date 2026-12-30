@@ -210,6 +210,16 @@ pub fn stable_plugin_dir() -> PathBuf {
     claude_dir()
 }
 
+/// True for a link into the plugin's skills `src`, or into the data folder the plugin had under its
+/// old name (`ps-agent-kit`): those move over.
+fn is_our_skill_link(p: &Path, src: &Path) -> bool {
+    let old = Path::new("plugins/data/ps-agent-kit/plugin/skills");
+    is_symlink(p)
+        && fs::read_link(p).is_ok_and(|t| {
+            t.starts_with(src) || t.parent().is_some_and(|folder| folder.ends_with(old))
+        })
+}
+
 /// Link each skill folder of the plugin into `dest/<name>` (Cursor and Opencode read skills
 /// there), and remove our links to skills that are gone. A file or folder there that is not a
 /// link into the plugin's skills stays as it is.
@@ -225,9 +235,7 @@ pub fn link_skills(dest: &Path) {
             continue;
         }
         let dst = dest.join(&name);
-        if sys::os::exists_or_link(&dst)
-            && !(is_symlink(&dst) && fs::read_link(&dst).is_ok_and(|t| t.starts_with(&src)))
-        {
+        if sys::os::exists_or_link(&dst) && !is_our_skill_link(&dst, &src) {
             warn(&format!(
                 "{} is not a link of ours, left untouched",
                 tilde(&dst)
@@ -243,10 +251,10 @@ pub fn link_skills(dest: &Path) {
     for e in entries.filter_map(Result::ok) {
         let name = e.file_name().to_string_lossy().into_owned();
         let p = e.path();
-        if names.contains(&name) || !is_symlink(&p) {
+        if names.contains(&name) {
             continue;
         }
-        if fs::read_link(&p).is_ok_and(|t| t.starts_with(&src)) && fs::remove_file(&p).is_ok() {
+        if is_our_skill_link(&p, &src) && fs::remove_file(&p).is_ok() {
             ok(&format!("removed the {name} skill link"));
         }
     }

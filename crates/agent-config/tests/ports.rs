@@ -75,6 +75,10 @@ fn link_skills_links_ours_keeps_others_and_drops_gone_ones() {
     wr(&dest.join("mine").join("SKILL.md"), "mine\n");
     fs::create_dir_all(&dest).unwrap();
     std::os::unix::fs::symlink(src.join("gone"), dest.join("gone")).unwrap();
+    // links from the time the plugin was called ps@agent-kit: one skill still there, one gone
+    let old = home.join(".claude/plugins/data/ps-agent-kit/plugin/skills");
+    std::os::unix::fs::symlink(old.join("askme"), dest.join("askme")).unwrap();
+    std::os::unix::fs::symlink(old.join("old-gone"), dest.join("old-gone")).unwrap();
     agent_config::link_skills(&dest);
     assert_eq!(
         fs::read_link(dest.join("askme")).unwrap(),
@@ -87,6 +91,10 @@ fn link_skills_links_ours_keeps_others_and_drops_gone_ones() {
     assert!(
         !agent_config::is_symlink(&dest.join("gone")),
         "stale link removed"
+    );
+    assert!(
+        !agent_config::is_symlink(&dest.join("old-gone")),
+        "stale link of the old plugin name removed"
     );
     let _ = fs::remove_dir_all(&home);
 }
