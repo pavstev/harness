@@ -1726,7 +1726,7 @@ pub fn opencode_config(home: &Path) {
             if let Some(es) = eff.as_str()
                 && !have_obj.contains_key(&pat)
             {
-                have_obj.insert(pat.clone(), Value::String(es.to_string()));
+                have_obj.insert(pat, Value::String(es.to_string()));
             }
         }
     }

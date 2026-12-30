@@ -626,7 +626,7 @@ fn cmd_collect(a: &CollectArgs) {
                 "project".into(),
                 Value::from(project_name(&paths::home().to_string_lossy(), &folder)),
             );
-            row.insert("folder".into(), Value::from(folder.clone()));
+            row.insert("folder".into(), Value::from(folder));
             row.insert("start".into(), Value::from(first.isoformat()));
             row.insert("end".into(), Value::from(last.isoformat()));
             row.insert("title".into(), m.map_or(Value::Null, |m| m.title.clone()));
@@ -662,7 +662,7 @@ fn cmd_collect(a: &CollectArgs) {
                 "errors".into(),
                 counter_to_json(&errors, Some(&errors.most_common(Some(20)))),
             );
-            row.insert("agent_calls".into(), Value::Array(s.agents.clone()));
+            row.insert("agent_calls".into(), Value::Array(s.agents));
             row.insert("sub".into(), Value::Object(sub));
             rows.push(Value::Object(row));
         }
